@@ -3,7 +3,7 @@
   "tracker": 510,
   "slice": {
     "branch": "main",
-    "commit": "0bc8508",
+    "commit": "63401ca",
     "version": "2.0.2",
     "checked": "2026-11-28"
   },
@@ -386,7 +386,7 @@
         "tests/test_writer_fault_injection_acceptance.py"
       ],
       "note": "Streak evidence is emitted as replay-nightly-streak.json. The artifact now emits 32 profile x operation x state cells: the existing seven write_file profiles plus ext4.create_file. All four ext4.create_file states have operation-specific selectors; nested transactional publish is counted explicitly for process-kill. FAT12/16 selectors remain mapped to concrete short_write, cancellation and process_kill cases. A cell is green only when its mapped node runs in a scheduled job; acceptance stays not_claimed.",
-      "reproduced": "2026-11-28: найдена причина, по которой две ячейки ntfs.write_file (injected_exception, process_kill) оставались partial в каждом scheduled-прогоне: оба workflow (failure-matrix.yml, replay-nightly.yml) не запускали tests/test_ntfs_replay_executor.py, чьи узлы test_allocation_phase_failure_preserves_source_and_cleans_stage и test_allocation_phase_sigkill_preserves_source объявлены селекторами этих ячеек. Модуль добавлен в оба списка; локальный прогон 309 passed, scripts/failure_matrix_artifact.py -> 32/32 ячейки passed, verdict execution_recorded, acceptance по-прежнему not_claimed: повышение требует двух последовательных scheduled-прогонов уже с этим списком."
+      "reproduced": "2026-11-28: найдена причина, по которой две ячейки ntfs.write_file (injected_exception, process_kill) оставались partial в каждом scheduled-прогоне: оба workflow (failure-matrix.yml, replay-nightly.yml) не запускали tests/test_ntfs_replay_executor.py, чьи узлы test_allocation_phase_failure_preserves_source_and_cleans_stage и test_allocation_phase_sigkill_preserves_source объявлены селекторами этих ячеек. Модуль добавлен в оба списка; локальный прогон 309 passed, scripts/failure_matrix_artifact.py -> 32/32 ячейки passed, verdict execution_recorded, acceptance по-прежнему not_claimed: повышение требует двух последовательных scheduled-прогонов уже с этим списком. 2026-11-28 (после мержа #703, main @ 63401ca): контрольный workflow_dispatch-прогон Writer Failure Matrix (run 46154940314) — success; артефакт failure-matrix.json: 32/32 ячейки passed, missing_selectors 0, validate verdict pass; Replay Nightly (run 46154942205) — success. Прогоны schedule_eligible=false и в streak D6 не засчитываются: повышение D6 — после двух последовательных cron-прогонов 29–30.11."
     },
     {
       "id": "D7",
