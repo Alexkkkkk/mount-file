@@ -9,7 +9,7 @@ unfinished features:
 * the published slice header (``docs/replay-acceptance.json``) pointed at an
   older commit than ``main`` while the tracker text claimed a fresh audit, and
   every gate treated "slice trails the tip" as a non-blocking advisory;
-* the eight ``partial`` items (C3, C5, C6, D1, D3, D5, D6, E1) were described in
+* the ``partial`` items (C3, C5, C6, D1, D3, D5, E1 after D6 was promoted) were described in
   prose, so a silent promotion to ``verified`` -- or evidence that no longer
   contains an executable test -- would not have turned anything red.
 
@@ -42,7 +42,7 @@ MANIFEST = REPO_ROOT / "docs" / "replay-acceptance.json"
 #: The gaps #510 is still open for, as of slice 2.0.2.  Closing a gap means
 #: editing this set in the same commit that upgrades the manifest -- the point
 #: is that it cannot happen by accident.
-EXPECTED_PARTIAL = frozenset({"C3", "C5", "C6", "D1", "D3", "D5", "D6", "E1"})
+EXPECTED_PARTIAL = frozenset({"C3", "C5", "C6", "D1", "D3", "D5", "E1"})
 
 #: A refusal that stays a refusal: ``$ATTRIBUTE_LIST`` replay is out of scope.
 EXPECTED_BLOCKED = frozenset({"C4"})
@@ -70,8 +70,14 @@ def _by_status(manifest: dict, status: str) -> set[str]:
     return {item["id"] for item in manifest["items"] if item["status"] == status}
 
 
-def test_partial_set_is_exactly_the_eight_open_gaps():
-    """A promotion to ``verified`` must be a reviewed edit, not a side effect."""
+def test_partial_set_is_exactly_the_seven_open_gaps():
+    """A promotion to ``verified`` must be a reviewed edit, not a side effect.
+
+    D6 was promoted on 2026-11-29..12-01 evidence (three consecutive scheduled
+    Writer Failure Matrix runs, 32/32 cells, missing selectors 0); the remaining
+    seven items each still lack the specific independent evidence their gap
+    entry names.
+    """
 
     manifest = load_manifest(MANIFEST)
     assert _by_status(manifest, "partial") == EXPECTED_PARTIAL
