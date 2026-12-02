@@ -52,8 +52,22 @@ jobs:
           tar -xzf "$ARCHIVE" -C "$RUNNER_TEMP" actionlint
           "$RUNNER_TEMP/actionlint" -shellcheck= -pyflakes=
 
+  lockfile:
+    timeout-minutes: 10
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Set up uv at the version that produced the committed lock
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: '0.13.12'
+          python-version: '3.12'
+          enable-cache: false
+      - name: uv.lock must match pyproject.toml
+        run: uv lock --check
+
   quality-gate:
-    needs: [lint]
+    needs: [lint, lockfile]
     if: ${{ !cancelled() }}
     timeout-minutes: 5
     runs-on: ubuntu-latest
@@ -63,5 +77,10 @@ jobs:
           LINT: ${{ needs.lint.result }}
         run: |
           test "$LINT" = 'success'
+      - name: Require lockfile sync to succeed
+        env:
+          LOCKFILE: ${{ needs.lockfile.result }}
+        run: |
+          test "$LOCKFILE" = 'success'
       - name: Quality gates passed
         run: echo "OK"
