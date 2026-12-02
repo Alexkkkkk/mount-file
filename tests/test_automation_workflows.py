@@ -220,7 +220,10 @@ def test_mfsync_is_the_only_parity_and_secret_pr_gate():
 def test_quality_is_a_lint_gate_and_ci_owns_test_execution():
     text = workflow("quality.yml")
     assert "  test:" not in text
-    assert "needs: [lint]" in text
+    # quality-gate is a blocking fan-in: lint plus the uv.lock freshness gate.
+    assert "needs: [lint, lockfile]" in text
+    assert "  lockfile:" in text
+    assert "uv lock --check" in text
     assert "needs.test.result" not in text
 
 
