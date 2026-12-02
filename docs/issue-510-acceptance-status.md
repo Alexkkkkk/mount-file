@@ -1,10 +1,10 @@
 ## Сводка трекера — сгенерировано `scripts/tracker_status.py`
 
-Срез манифеста: `614207f` (v2.0.2), сверка `2026-11-27`. HEAD: `614207f` — chore(release): synchronize 2.0.2 (#682).
+Срез манифеста: `f2893e1` (v2.0.2), сверка `2026-12-02`. HEAD: `f2893e1` — ci(quality): gate uv.lock freshness so dependency bumps stop carrying version drift (#711).
 
 ⚠️ Ветка опережает `origin/main` на 0 коммит(ов): манифест может отставать.
 
-✅ 23 · ⚠️ 8 · ⬜ 0 · 🚫 1 · всего 32
+✅ 24 · ⚠️ 7 · ⬜ 0 · 🚫 1 · всего 32
 
 > ✅ код и доказательство · ⚠️ код есть, независимое доказательство не воспроизведено · ⬜ не начато · 🚫 ждёт мержа или отказ по проекту
 
@@ -54,7 +54,7 @@
 | D3 | Hash preservation on mapped refusal and failure cases | ⚠️ | `mountfile/native_write.py`, `mountfile/ntfs_native_writer.py`, `tests/test_jbd2_malformed_journal_refusal.py`, `tests/test_ntfs_native_write_phase_injection.py`, `tests/test_ntfs_write_phase_injection.py`, `tests/test_ntfs_writer_fault_coverage.py`, `tests/test_writer_fault_injection_acceptance.py`, `tests/test_hash_preservation_matrix.py` |
 | D4 | Source identity / concurrent modification | ✅ | `mountfile/native_write.py`, `tests/test_ntfs_acceptance_independent_checker.py`, `tests/test_ext2_native.py` |
 | D5 | Independent checker + read-back после каждой поддержанной операции | ⚠️ | `tests/_independent_checkers.py`, `tests/test_checker_acceptance.py`, `mountfile/ntfs_native_writer.py`, `mountfile/native_write.py`, `tests/test_ntfs_transactional_readback.py`, `tests/test_native_journal_writers.py`, `tests/test_writer_fault_coverage.py`, `tests/test_native_operation_matrix.py` |
-| D6 | JUnit-backed profile × operation × failure-state artifact | ⚠️ | `.github/workflows/ci.yml`, `.github/workflows/failure-matrix.yml`, `.github/workflows/replay-nightly.yml`, `scripts/failure_matrix_artifact.py`, `scripts/replay_nightly_evidence.py`, `tests/test_failure_matrix_artifact.py`, `tests/test_native_operation_matrix.py`, `tests/test_writer_fault_injection_acceptance.py` |
+| D6 | JUnit-backed profile × operation × failure-state artifact | ✅ | `.github/workflows/ci.yml`, `.github/workflows/failure-matrix.yml`, `.github/workflows/replay-nightly.yml`, `scripts/failure_matrix_artifact.py`, `scripts/replay_nightly_evidence.py`, `tests/test_failure_matrix_artifact.py`, `tests/test_native_operation_matrix.py`, `tests/test_writer_fault_injection_acceptance.py` |
 | D7 | Unsupported-ячейки как typed refusals, а не скрытые skip | ✅ | `scripts/capability_conformance.py`, `tests/test_capability_conformance.py`, `tests/test_vfs_refusal_routing.py`, `tests/test_fat_capability_identity.py` |
 
 ### E. Паритет, платформы, статус

@@ -3,9 +3,9 @@
   "tracker": 510,
   "slice": {
     "branch": "main",
-    "commit": "63401ca",
+    "commit": "f2893e1",
     "version": "2.0.2",
-    "checked": "2026-11-28"
+    "checked": "2026-12-02"
   },
   "closure_rule": "replay нельзя объявлять supported, пока не закрыты блоки B, C и D, а README и CI-гейт статуса (#390) не отражают фактическое поведение",
   "items": [
@@ -374,7 +374,7 @@
       "id": "D6",
       "block": "D",
       "title": "JUnit-backed profile × operation × failure-state artifact",
-      "status": "partial",
+      "status": "verified",
       "evidence": [
         ".github/workflows/ci.yml",
         ".github/workflows/failure-matrix.yml",
@@ -385,8 +385,8 @@
         "tests/test_native_operation_matrix.py",
         "tests/test_writer_fault_injection_acceptance.py"
       ],
-      "note": "Streak evidence is emitted as replay-nightly-streak.json. The artifact now emits 32 profile x operation x state cells: the existing seven write_file profiles plus ext4.create_file. All four ext4.create_file states have operation-specific selectors; nested transactional publish is counted explicitly for process-kill. FAT12/16 selectors remain mapped to concrete short_write, cancellation and process_kill cases. A cell is green only when its mapped node runs in a scheduled job; acceptance stays not_claimed.",
-      "reproduced": "2026-11-28: найдена причина, по которой две ячейки ntfs.write_file (injected_exception, process_kill) оставались partial в каждом scheduled-прогоне: оба workflow (failure-matrix.yml, replay-nightly.yml) не запускали tests/test_ntfs_replay_executor.py, чьи узлы test_allocation_phase_failure_preserves_source_and_cleans_stage и test_allocation_phase_sigkill_preserves_source объявлены селекторами этих ячеек. Модуль добавлен в оба списка; локальный прогон 309 passed, scripts/failure_matrix_artifact.py -> 32/32 ячейки passed, verdict execution_recorded, acceptance по-прежнему not_claimed: повышение требует двух последовательных scheduled-прогонов уже с этим списком. 2026-11-28 (после мержа #703, main @ 63401ca): контрольный workflow_dispatch-прогон Writer Failure Matrix (run 46154940314) — success; артефакт failure-matrix.json: 32/32 ячейки passed, missing_selectors 0, validate verdict pass; Replay Nightly (run 46154942205) — success. Прогоны schedule_eligible=false и в streak D6 не засчитываются: повышение D6 — после двух последовательных cron-прогонов 29–30.11."
+      "note": "Streak evidence is emitted as replay-nightly-streak.json. The artifact emits 32 profile x operation x state cells: the seven write_file profiles plus ext4.create_file. Every one of the 32 cells now carries an operation-specific selector -- missing_selectors is 0 in each accepted artifact, replaced by the closed root cause in #703 (both scheduled workflows now collect tests/test_ntfs_replay_executor.py, whose nodes back the two ntfs.write_file selectors). A cell is green only when its mapped node runs in a scheduled job; acceptance stays not_claimed, and the c6_checker_row keeps reporting checker_state=missing / outcome=unavailable on Linux runners where chkdsk does not exist. D6 closes on the artifact contract, not on Windows checker parity -- that parity remains C6.",
+      "reproduced": "2026-12-02: closure condition met on 4c61719 (descendant of the 63401ca baseline named in #703). Three consecutive scheduled Writer Failure Matrix runs, each with run_provenance.event=schedule and schedule_eligible=true: run 46241454278 (2026-11-29), run 46389300264 (2026-11-30), run 46696831835 (2026-12-01). Artifact failure-matrix.json in all three: cells=32, test_status passed=32, missing_test_selectors=0 in every cell, test_status_counts={passed:32, failed:0, partial:0, not_proven:0, not_run:0, unavailable:0}, verdict=execution_recorded; failure-matrix-validation.json verdict=pass, blockers=[]. Two consecutive scheduled runs are required by the closure rule and three are present."
     },
     {
       "id": "D7",
