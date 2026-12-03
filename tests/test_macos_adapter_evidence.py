@@ -81,9 +81,7 @@ def test_duplicate_parametrized_cases_are_blocked(tmp_path):
     report = build_macos_adapter_evidence(path)
 
     assert report["status"] == "blocked"
-    assert any(
-        "expected exactly 1 cases" in blocker for blocker in report["blockers"]
-    )
+    assert any("expected exactly 1 cases" in blocker for blocker in report["blockers"])
 
 
 def test_missing_report_is_not_collected_and_never_a_pass(tmp_path):
