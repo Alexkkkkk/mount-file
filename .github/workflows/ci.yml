@@ -169,22 +169,26 @@ jobs:
         if: always()
         shell: bash
         run: |
-          set -uo pipefail
+          set -euo pipefail
           if [ "${RUNNER_OS:-}" = "Windows" ]; then
             python scripts/windows_checker_inventory.py --out windows-checker-inventory.json
           fi
           python scripts/platform_benchmark_provenance.py --junitxml test-results.xml --json-out platform-benchmark-provenance.json
           python scripts/platform_benchmark_provenance.py --validate platform-benchmark-provenance.json --json-out platform-benchmark-provenance-validation.json
-          # The macOS leg produced its adapter artifact in the step above; a
-          # missing artifact is ``blocked`` there, never an inferred pass.
-          macOS_ARG=""
-          if [ -f macos-adapter-evidence.json ]; then
-            macOS_ARG="--macos-adapter-evidence macos-adapter-evidence.json"
+          # Keep platform-specific adapter inputs explicit. Passing a path for
+          # an artifact that is intentionally absent on another OS makes the
+          # evidence generator fail before it can publish the typed
+          # not_applicable result. Missing macOS evidence on macOS is still a
+          # fail-closed blocker inside native_read_evidence.py.
+          adapter_args=()
+          if [ "${RUNNER_OS:-}" = "Windows" ]; then
+            adapter_args+=(--windows-installer-evidence windows-installer-evidence.json)
+          elif [ "${RUNNER_OS:-}" = "macOS" ]; then
+            adapter_args+=(--macos-adapter-evidence macos-adapter-evidence.json)
           fi
           python scripts/native_read_evidence.py \
             --junitxml test-results.xml \
-            --windows-installer-evidence windows-installer-evidence.json \
-            $macOS_ARG \
+            "${adapter_args[@]}" \
             --json-out native-read-evidence.json
           python scripts/capability_conformance.py --json-out capability-conformance.json
           python scripts/benchmark_provenance.py --json-out benchmark-provenance.json
