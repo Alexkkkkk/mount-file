@@ -104,11 +104,121 @@ def _adapter_group_report(
     }
 
 
+def _validate_macos_adapter_artifact(payload: object) -> dict[str, object]:
+    """Re-validate a macOS adapter artifact instead of trusting its verdict.
+
+    ``scripts/macos_adapter_evidence.py`` writes the group report, but a stale
+    or hand-written file must never become a pass here: every declared test has
+    to be present, run its full case count and end all-``passed``.
+    """
+
+    if not isinstance(payload, dict):
+        return {"status": "blocked", "blockers": ["macos-adapter-artifact-invalid"]}
+    probes = payload.get("probes")
+    if not isinstance(probes, dict):
+        return {"status": "blocked", "blockers": ["macos-adapter-artifact-invalid"]}
+    verified: list[dict[str, object]] = []
+    blockers: list[str] = []
+    for test_name, expected_count in _REQUIRED_ADAPTER_TESTS["macos"].items():
+        probe = probes.get(test_name)
+        if not isinstance(probe, dict):
+            blockers.append(f"macos-adapter-artifact-missing:{test_name}")
+            verified.append(
+                {
+                    "test": test_name,
+                    "expected_cases": expected_count,
+                    "status": "missing",
+                }
+            )
+            continue
+        observed = probe.get("observed_cases")
+        statuses = probe.get("case_statuses")
+        if (
+            probe.get("status") != "pass"
+            or observed != expected_count
+            or not isinstance(statuses, list)
+            or len(statuses) != expected_count
+            or any(value != "passed" for value in statuses)
+        ):
+            blockers.append(f"macos-adapter-artifact-blocked:{test_name}")
+            verified.append(
+                {
+                    "test": test_name,
+                    "expected_cases": expected_count,
+                    "observed_cases": observed,
+                    "case_statuses": statuses,
+                    "status": "blocked",
+                }
+            )
+            continue
+        verified.append(
+            {
+                "test": test_name,
+                "expected_cases": expected_count,
+                "observed_cases": observed,
+                "case_statuses": list(statuses),
+                "status": "pass",
+            }
+        )
+    return {
+        "status": "pass" if not blockers else "blocked",
+        "probes": verified,
+        "blockers": blockers,
+        "source": "macos-adapter-evidence-artifact",
+    }
+
+
+def _merge_macos_adapter_artifact(
+    junit_group: dict[str, object],
+    macos_evidence_path: Path | None,
+    runner_platform: str,
+) -> dict[str, object]:
+    """Fold the dedicated macOS artifact into the JUnit-derived group report.
+
+    A macOS runner that produced no artifact, or an unusable one, is ``blocked``
+    -- never the JUnit group's inferred outcome. Other runners keep the JUnit
+    group and say that the artifact is not theirs to produce.
+    """
+
+    base = {**junit_group, "source": "platform-junit"}
+    # ``platform.system().lower()`` reports "darwin" on macOS runners.
+    is_macos_runner = runner_platform in {"macos", "darwin"}
+    if macos_evidence_path is None or not macos_evidence_path.is_file():
+        if is_macos_runner:
+            return {
+                **base,
+                "status": "blocked",
+                "blockers": [
+                    *junit_group.get("blockers", []),
+                    "macos-adapter-artifact-missing",
+                ],
+            }
+        return {
+            **base,
+            "note": "the dedicated macOS adapter artifact is produced on macOS runners only",
+        }
+    try:
+        payload = json.loads(macos_evidence_path.read_text(encoding="utf-8-sig"))
+    except (OSError, json.JSONDecodeError):
+        return {
+            **base,
+            "status": "blocked",
+            "source": "macos-adapter-evidence-artifact",
+            "blockers": [
+                *junit_group.get("blockers", []),
+                "macos-adapter-artifact-unreadable",
+            ],
+        }
+    artifact_group = _validate_macos_adapter_artifact(payload)
+    return {**artifact_group, "platform_junit_status": junit_group.get("status")}
+
+
 def _platform_adapter_evidence(
     *,
     junit_path: Path | None,
     windows_evidence_path: Path | None,
     runner_platform: str,
+    macos_evidence_path: Path | None = None,
 ) -> dict[str, object]:
     if junit_path is None or not junit_path.is_file():
         return {
@@ -127,7 +237,11 @@ def _platform_adapter_evidence(
             "windows_installer_adapter": {"status": "blocked"},
         }
 
-    macos_group = _adapter_group_report(_REQUIRED_ADAPTER_TESTS["macos"], results)
+    macos_group = _merge_macos_adapter_artifact(
+        _adapter_group_report(_REQUIRED_ADAPTER_TESTS["macos"], results),
+        macos_evidence_path,
+        runner_platform,
+    )
     windows_contract = _adapter_group_report(
         _REQUIRED_ADAPTER_TESTS["windows_installer_contract"], results
     )
@@ -222,6 +336,7 @@ def build_evidence_report(
     *,
     junit_path: Path | None = None,
     windows_evidence_path: Path | None = None,
+    macos_evidence_path: Path | None = None,
 ) -> dict[str, object]:
     """Generate real/synthetic fixtures and run all portable VFS read checks."""
     # Keep ``--help`` and argument parsing usable in minimal environments. The
@@ -311,6 +426,7 @@ def build_evidence_report(
     adapter_report = _platform_adapter_evidence(
         junit_path=junit_path,
         windows_evidence_path=windows_evidence_path,
+        macos_evidence_path=macos_evidence_path,
         runner_platform=platform.system().lower(),
     )
     gate_pass = overall_pass and adapter_report["status"] == "pass"
@@ -354,10 +470,12 @@ def main() -> int:
     parser.add_argument("--json-out", type=Path)
     parser.add_argument("--junitxml", type=Path, required=True)
     parser.add_argument("--windows-installer-evidence", type=Path)
+    parser.add_argument("--macos-adapter-evidence", type=Path)
     args = parser.parse_args()
     report = build_evidence_report(
         junit_path=args.junitxml,
         windows_evidence_path=args.windows_installer_evidence,
+        macos_evidence_path=args.macos_adapter_evidence,
     )
     encoded = json.dumps(report, ensure_ascii=False, indent=2, sort_keys=True) + "\n"
     if args.json_out:

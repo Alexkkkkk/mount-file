@@ -98,13 +98,15 @@
     {
       "id": "E1",
       "status": "partial",
-      "blocker": "Windows-раннеры и typed-вердикты (unavailable vs pass) есть, но macOS read-only adapter contract отдаётся как not_collected/blocked, а Windows checker inventory недоступен — паритет платформ не заявляется.",
-      "closes_when": "macOS-контракт собирается на macOS-раннере, и агрегат по main содержит Linux, Windows и macOS без not_collected по объявленным клеткам.",
+      "blocker": "Проводка закрыта: macOS-раннер пишет macos-adapter-evidence.json, scripts/native_read_evidence.py принимает его через --macos-adapter-evidence и пере-проверяет каждый объявленный тест, а не доверяет вердикту файла; на macOS-раннере без артефакта гейт даёт typed blocked. Остаётся отсутствие самого прогона: ни один main-агрегат ещё не собран с этих портерах, а Windows checker inventory по-прежнему unavailable.",
+      "closes_when": "Прогон main публикует native-read-evidence.json на linux, windows и macOS, в macOS-артефакте macos_read_only_adapter_contract = pass с source=macos-adapter-evidence-artifact, и cross_platform_evidence.py по этим трём портерам даёт verdict=pass без not_collected.",
       "owner_issue": 389,
       "evidence": [
         "scripts/native_read_evidence.py",
+        "scripts/macos_adapter_evidence.py",
         "scripts/cross_platform_evidence.py",
-        ".github/workflows/ci.yml"
+        ".github/workflows/ci.yml",
+        "tests/test_platform_adapter_evidence.py"
       ]
     }
   ]
