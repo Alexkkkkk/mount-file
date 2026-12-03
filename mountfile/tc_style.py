@@ -114,9 +114,11 @@ SETTINGS = {
     "show_log": False,
     # AI analysis (the «AI» toolbar button). The API key lives here but is
     # never written to the log, the report or the repository.
-    "ai_backend": "none",
+    # По умолчанию — OpenRouter только с бесплатными моделями (:free): ключ
+    # берётся из OPENROUTER_API_KEY, без ключа бэкенд честно сообщает об этом.
+    "ai_backend": "openrouter",
     "ai_base_url": "http://127.0.0.1:11434",
-    "ai_model": "",
+    "ai_model": "nvidia/nemotron-3-ultra-550b-a55b:free",
     "ai_api_key": "",
     "ai_max_bytes": 262144,
     # Отдельный адрес OpenAI-совместимого бэкенда: локальный адрес Ollama

@@ -2127,6 +2127,38 @@ class SettingsDialog(QDialog):
         )
         self.ed_ai_url_openai.setPlaceholderText("пусто = https://api.openai.com")
         lay.addRow("Адрес OpenAI-сервера:", self.ed_ai_url_openai)
+        # --- OpenRouter: только бесплатные модели (:free)
+        self.ed_ai_url_or = QLineEdit(
+            str(tc_style.SETTINGS.get("ai_base_url_openrouter") or "")
+        )
+        self.ed_ai_url_or.setPlaceholderText("пусто = https://openrouter.ai/api/v1")
+        lay.addRow("Адрес OpenRouter:", self.ed_ai_url_or)
+        self.ed_ai_models = QLineEdit(
+            str(tc_style.SETTINGS.get("ai_openrouter_models") or "")
+        )
+        self.ed_ai_models.setPlaceholderText(
+            "необязательно: свои :free модели через запятую"
+        )
+        lay.addRow("Бесплатные модели:", self.ed_ai_models)
+        self.chk_or_fallback = QCheckBox(
+            "Переходить к следующей бесплатной модели при 429"
+        )
+        self.chk_or_fallback.setChecked(
+            bool(tc_style.SETTINGS.get("ai_openrouter_fallback", True))
+        )
+        lay.addRow("", self.chk_or_fallback)
+        self.btn_or_probe = QPushButton("Проверить OpenRouter")
+        self.btn_or_probe.setToolTip(
+            "Отправит один короткий запрос бесплатной модели (нужен ключ API)"
+        )
+        self.btn_or_probe.clicked.connect(self._probe_openrouter)
+        lay.addRow("Проверка ключа:", self.btn_or_probe)
+        self.btn_or_refresh = QPushButton("Обновить список бесплатных моделей")
+        self.btn_or_refresh.setToolTip(
+            "Читает каталог OpenRouter и оставляет только модели с нулевой ценой"
+        )
+        self.btn_or_refresh.clicked.connect(self._refresh_openrouter)
+        lay.addRow("Каталог OpenRouter:", self.btn_or_refresh)
         self.ed_ai_model = QLineEdit(str(tc_style.SETTINGS.get("ai_model") or ""))
         lay.addRow("Модель:", self.ed_ai_model)
         self.btn_ai_detect = QPushButton("Проверить и настроить Ollama")
@@ -2188,6 +2220,60 @@ class SettingsDialog(QDialog):
         buttons.accepted.connect(self.accept)
         buttons.rejected.connect(self.reject)
         lay.addRow(buttons)
+
+    def _openrouter_key(self):
+        """Key from the dialog field, else from the documented environment var."""
+        return (
+            self.ed_ai_key.text().strip()
+            or os.environ.get(ai.openrouter.API_KEY_ENV, "").strip()
+        )
+
+    def _refresh_openrouter(self):
+        """Explicit click only: rebuild the free-model chain from the catalogue."""
+        result = ai.openrouter.refresh(api_key=self._openrouter_key())
+        if result["ok"]:
+            QMessageBox.information(
+                self,
+                "OpenRouter",
+                "Бесплатных текстовых моделей: %d\nКэш: %s"
+                % (len(result["models"]), result["path"] or "не записан"),
+            )
+            return
+        QMessageBox.warning(self, "OpenRouter", result["error"])
+
+    def _probe_openrouter(self):
+        """One short request to verify the key and the free route."""
+        if not self._openrouter_key():
+            QMessageBox.warning(
+                self,
+                "OpenRouter",
+                "Нужен ключ: вставьте его в поле «Ключ API» или задайте "
+                "переменную OPENROUTER_API_KEY.",
+            )
+            return
+        backend = ai.build_backend(
+            {
+                "ai_backend": "openrouter",
+                "ai_api_key": self.ed_ai_key.text().strip(),
+                "ai_base_url_openrouter": self.ed_ai_url_or.text().strip(),
+                "ai_openrouter_models": self.ed_ai_models.text().strip(),
+                "ai_openrouter_fallback": bool(self.chk_or_fallback.isChecked()),
+            }
+        )
+        result = backend.analyze(
+            "probe.txt",
+            b"MountFile probe: otvet odnim slovom OK",
+            prompt="Отвечай одним словом.",
+        )
+        if result.ok:
+            QMessageBox.information(
+                self,
+                "OpenRouter",
+                "Ответила бесплатная модель:\n%s\n\n%s"
+                % (result.model, result.text[:400]),
+            )
+            return
+        QMessageBox.warning(self, "OpenRouter", result.error)
 
     def _detect_ollama(self):
         """Probe Ollama only after an explicit click in Settings."""
@@ -2959,6 +3045,11 @@ class MainWindow(QMainWindow):
         tc_style.SETTINGS["ai_api_key"] = dlg.ed_ai_key.text().strip()
         tc_style.SETTINGS["ai_max_bytes"] = int(dlg.spn_ai_bytes.value()) * 1024
         tc_style.SETTINGS["ai_base_url_openai"] = dlg.ed_ai_url_openai.text().strip()
+        tc_style.SETTINGS["ai_base_url_openrouter"] = dlg.ed_ai_url_or.text().strip()
+        tc_style.SETTINGS["ai_openrouter_models"] = dlg.ed_ai_models.text().strip()
+        tc_style.SETTINGS["ai_openrouter_fallback"] = bool(
+            dlg.chk_or_fallback.isChecked()
+        )
         tc_style.SETTINGS["ai_format_autohook"] = bool(dlg.chk_advise.isChecked())
         tc_style.SETTINGS["ai_consensus"] = bool(dlg.chk_consensus.isChecked())
         tc_style.SETTINGS["ai_github_repo"] = dlg.ed_advise_repo.text().strip()

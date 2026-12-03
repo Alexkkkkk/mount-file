@@ -19,7 +19,6 @@ from __future__ import annotations
 
 import ipaddress
 import json
-import os
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
@@ -613,9 +612,7 @@ def _build_openrouter(settings):
 
     from . import openrouter  # local import: backend <-> openrouter is a cycle
 
-    key = (
-        settings.get("ai_api_key") or os.environ.get(openrouter.API_KEY_ENV, "")
-    ).strip()
+    key = (settings.get("ai_api_key") or "").strip() or openrouter.env_api_key()
     return openrouter.OpenRouterBackend(
         api_key=key,
         models=openrouter.model_chain(settings),

@@ -117,6 +117,66 @@ DEFAULT_FREE_MODELS = (
 DEFAULT_MODELS = tuple(model.id for model in DEFAULT_FREE_MODELS)
 
 
+def load_dotenv(path=None):
+    """Read ``KEY=VALUE`` pairs from a ``.env`` file into ``os.environ``.
+
+    Existing variables always win, so a real shell environment is never
+    overridden by a stray file.  Only the two keys this module documents are
+    taken, ``#`` comments and ``export`` prefixes are tolerated, and the file is
+    looked up in the working directory, then the repository root, then the
+    per-user config directory.  Returns the path that was read or ``""``.
+    """
+
+    candidates = []
+    if path:
+        candidates.append(path)
+    else:
+        home = os.path.expanduser("~")
+        candidates.extend(
+            (
+                os.path.join(os.getcwd(), ".env"),
+                os.path.join(os.path.dirname(os.path.dirname(__file__)), "..", ".env"),
+                os.path.join(
+                    os.environ.get("XDG_CONFIG_HOME", os.path.join(home, ".config")),
+                    "mount-file",
+                    ".env",
+                ),
+            )
+        )
+    for candidate in candidates:
+        candidate = os.path.abspath(candidate)
+        try:
+            with open(candidate, encoding="utf-8") as handle:
+                lines = handle.readlines()
+        except OSError:
+            continue
+        for line in lines:
+            line = line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            name, _, value = line.partition("=")
+            name = name.strip()
+            if name.startswith("export "):
+                name = name[len("export ") :].strip()
+            if name not in (API_KEY_ENV, CACHE_ENV):
+                continue
+            value = value.strip().strip('"').strip("'")
+            if name and value and name not in os.environ:
+                os.environ[name] = value
+        return candidate
+    return ""
+
+
+def env_api_key():
+    """The key from the environment, after an optional ``.env`` pickup."""
+
+    key = os.environ.get(API_KEY_ENV, "").strip()
+    if key:
+        return key
+    load_dotenv()
+    return os.environ.get(API_KEY_ENV, "").strip()
+
+
 def is_free(model_id):
     """True for a model ID that cannot bill.
 
@@ -349,7 +409,7 @@ class OpenRouterBackend(AiBackend):
         max_attempts=MAX_ATTEMPTS,
         sleeper=time.sleep,
     ):
-        self.api_key = api_key or ""
+        self.api_key = api_key or env_api_key()
         self.base_url = (base_url or BASE_URL).rstrip("/")
         self.timeout = timeout
         self.fallback = bool(fallback)

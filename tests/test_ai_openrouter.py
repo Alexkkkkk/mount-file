@@ -257,3 +257,33 @@ def test_cli_prints_the_chain(monkeypatch, capsys):
     assert openrouter._main([]) == 0
     out = capsys.readouterr().out
     assert openrouter.DEFAULT_MODELS[0] in out
+
+
+def test_dotenv_supplies_the_key_and_never_overrides_the_shell(tmp_path, monkeypatch):
+    env_file = tmp_path / ".env"
+    env_file.write_text(
+        "# комментарий\nexport OPENROUTER_API_KEY='sk-or-from-file'\n"
+        "MOUNTFILE_OPENROUTER_CACHE=/tmp/ignored.json\nOTHER=1\n",
+        encoding="utf-8",
+    )
+    monkeypatch.delenv(openrouter.API_KEY_ENV, raising=False)
+    assert openrouter.load_dotenv(str(env_file)) == str(env_file)
+    # .env is read, only documented keys are taken, quotes are stripped
+    assert os.environ[openrouter.API_KEY_ENV] == "sk-or-from-file"
+    assert "OTHER" not in os.environ
+    # an exported shell variable wins over the file
+    monkeypatch.setenv(openrouter.API_KEY_ENV, "sk-or-from-shell")
+    openrouter.load_dotenv(str(env_file))
+    assert openrouter.env_api_key() == "sk-or-from-shell"
+
+
+def test_dotenv_is_optional_everywhere(tmp_path, monkeypatch):
+    monkeypatch.delenv(openrouter.API_KEY_ENV, raising=False)
+    assert openrouter.load_dotenv(str(tmp_path / "absent.env")) == ""
+    backend = openrouter.OpenRouterBackend(api_key="")
+    assert backend.available() is False
+
+
+def test_backend_reads_the_key_from_the_environment(monkeypatch):
+    monkeypatch.setenv(openrouter.API_KEY_ENV, "sk-or-env")
+    assert openrouter.OpenRouterBackend().api_key == "sk-or-env"
