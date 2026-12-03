@@ -144,6 +144,22 @@ jobs:
           --timeout=600 --timeout-method=thread
           --junitxml=test-results.xml
 
+      # Issue #389/#595: the macOS runner must publish its read-only adapter
+      # contract as a typed artifact instead of leaving
+      # ``macos_read_only_adapter_contract`` permanently ``not_collected``.
+      # A dedicated JUnit for tests/test_macos.py plus the fail-closed
+      # converter turn the runner leg into auditable evidence; a skipped or
+      # failed probe is ``blocked``, never an inferred pass.
+      - name: macOS read-only adapter contract evidence
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pytest tests/test_macos.py -v --junitxml=pytest-macos-adapter.xml
+          python scripts/macos_adapter_evidence.py \
+            --junitxml pytest-macos-adapter.xml \
+            --json-out macos-adapter-evidence.json
+
       # Every evidence generator is cheap (pure Python over the JUnit XML) and
       # used to be its own workflow step: nine step startups, nine runner log
       # sections and nine separate artifact zips per matrix leg. Running them
@@ -159,9 +175,16 @@ jobs:
           fi
           python scripts/platform_benchmark_provenance.py --junitxml test-results.xml --json-out platform-benchmark-provenance.json
           python scripts/platform_benchmark_provenance.py --validate platform-benchmark-provenance.json --json-out platform-benchmark-provenance-validation.json
+          # The macOS leg produced its adapter artifact in the step above; a
+          # missing artifact is ``blocked`` there, never an inferred pass.
+          macOS_ARG=""
+          if [ -f macos-adapter-evidence.json ]; then
+            macOS_ARG="--macos-adapter-evidence macos-adapter-evidence.json"
+          fi
           python scripts/native_read_evidence.py \
             --junitxml test-results.xml \
             --windows-installer-evidence windows-installer-evidence.json \
+            $macOS_ARG \
             --json-out native-read-evidence.json
           python scripts/capability_conformance.py --json-out capability-conformance.json
           python scripts/benchmark_provenance.py --json-out benchmark-provenance.json
@@ -226,22 +249,6 @@ jobs:
           path: windows-installer-evidence.json
           if-no-files-found: error
           retention-days: 14
-
-      # Issue #389/#595: the macOS runner must publish its read-only adapter
-      # contract as a typed artifact instead of leaving
-      # ``macos_read_only_adapter_contract`` permanently ``not_collected``.
-      # A dedicated JUnit for tests/test_macos.py plus the fail-closed
-      # converter turn the runner leg into auditable evidence; a skipped or
-      # failed probe is ``blocked``, never an inferred pass.
-      - name: macOS read-only adapter contract evidence
-        if: runner.os == 'macOS'
-        shell: bash
-        run: |
-          set -euo pipefail
-          python -m pytest tests/test_macos.py -v --junitxml=pytest-macos-adapter.xml
-          python scripts/macos_adapter_evidence.py \
-            --junitxml pytest-macos-adapter.xml \
-            --json-out macos-adapter-evidence.json
 
       - name: Upload macOS adapter contract evidence
         if: always() && runner.os == 'macOS'

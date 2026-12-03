@@ -413,8 +413,8 @@
         "tests/test_cross_platform_evidence.py",
         ".github/workflows/ci.yml"
       ],
-      "note": "Full main-push matrix aggregates Linux, Windows and macOS read-only VFS evidence; PR/merge-queue fast tier aggregates Linux+Windows. Independent filesystem parity is not claimed; Windows checker inventory remains unavailable.",
-      "reproduced": "2026-11-26: Windows NTFS acceptance workflow run 45849640107 passed on windows-latest with checker_authority=windows_native, typed crash fixture and raw metadata comparisons. macOS evidence and cross-platform filesystem parity remain unavailable; E1 remains partial."
+      "note": "Full main-push matrix aggregates Linux, Windows and macOS read-only VFS evidence; PR/merge-queue fast tier aggregates Linux+Windows. The macOS runner now publishes macos-adapter-evidence.json, native_read_evidence.py consumes it via --macos-adapter-evidence and re-validates every declared probe (a missing artifact on a macOS runner is typed blocked), so macos_read_only_adapter_contract is no longer structurally not_collected. Independent filesystem parity is not claimed; Windows checker inventory remains unavailable, and no main aggregate has been collected with this wiring yet.",
+      "reproduced": "2026-12-03: pytest tests/test_platform_adapter_evidence.py tests/test_macos_adapter_evidence.py tests/test_cross_platform_evidence.py tests/test_native_read_evidence.py tests/test_automation_workflows.py — 52 passed; the macOS artifact is re-validated per declared test instead of trusted. macOS evidence and cross-platform parity remain uncollected, so E1 remains partial."
     },
     {
       "id": "E2",
