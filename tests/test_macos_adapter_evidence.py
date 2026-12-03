@@ -69,6 +69,23 @@ def test_failed_or_missing_cases_are_blocked_not_collected(tmp_path):
     assert any("not collected" in blocker for blocker in report["blockers"])
 
 
+def test_duplicate_parametrized_cases_are_blocked(tmp_path):
+    path = _write_junit(tmp_path)
+    text = path.read_text(encoding="utf-8")
+    duplicate = _case("test_apfs_constructor_never_mounts")
+    path.write_text(
+        text.replace("</testsuite>", f"{duplicate}\n</testsuite>"),
+        encoding="utf-8",
+    )
+
+    report = build_macos_adapter_evidence(path)
+
+    assert report["status"] == "blocked"
+    assert any(
+        "expected exactly 1 cases" in blocker for blocker in report["blockers"]
+    )
+
+
 def test_missing_report_is_not_collected_and_never_a_pass(tmp_path):
     report = build_macos_adapter_evidence(None)
     assert report["status"] == "not_collected"

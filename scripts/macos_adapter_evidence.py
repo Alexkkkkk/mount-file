@@ -94,14 +94,15 @@ def build_macos_adapter_evidence(junit_path: Path | None) -> dict[str, object]:
             blockers.append(f"{test_name}: not collected on the macOS runner")
             continue
         statuses = [entry["status"] for entry in entries]
-        if len(entries) < expected_runs:
+        if len(entries) != expected_runs:
             probes[test_name] = {
                 "status": "blocked",
                 "observed_cases": len(entries),
                 "case_statuses": statuses,
             }
             blockers.append(
-                f"{test_name}: expected {expected_runs} cases, observed {len(entries)}"
+                f"{test_name}: expected exactly {expected_runs} cases, "
+                f"observed {len(entries)}"
             )
             continue
         if any(status != "passed" for status in statuses):

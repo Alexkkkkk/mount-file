@@ -178,7 +178,20 @@ def build_execution_report(
         for name in names
         if name in nodes
     ]
-    command = [sys.executable, "-m", "pytest", "-q", f"--junitxml={junit}", *nodeids]
+    # The fixtures intentionally use record_property for provenance.  Pytest's
+    # xunit2 serializer warns (and drops those properties) unless the legacy
+    # JUnit family is selected, so keep this runner aligned with
+    # checker_acceptance.py and make the emitted artifact self-describing.
+    command = [
+        sys.executable,
+        "-m",
+        "pytest",
+        "-q",
+        "-o",
+        "junit_family=legacy",
+        f"--junitxml={junit}",
+        *nodeids,
+    ]
     started = time.monotonic()
     completed = subprocess.run(command, cwd=root, check=False)
     results = _junit_results(junit)

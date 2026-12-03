@@ -1,6 +1,6 @@
 ## Сводка трекера — сгенерировано `scripts/tracker_status.py`
 
-Срез манифеста: `f2893e1` (v2.0.2), сверка `2026-12-02`. HEAD: `f2893e1` — ci(quality): gate uv.lock freshness so dependency bumps stop carrying version drift (#711).
+Срез манифеста: `707df95` (v2.0.2), сверка `2026-12-03`. HEAD: `707df95` — chore(deps): bump hypothesis from 6.170.23 to 6.170.24 (#714).
 
 ⚠️ Ветка опережает `origin/main` на 0 коммит(ов): манифест может отставать.
 
@@ -61,7 +61,7 @@
 
 | № | Пункт | Состояние | Доказательство |
 |---|---|---|---|
-| E1 | #389: Windows/macOS evidence, unavailable vs pass как typed outcome | ⚠️ | `scripts/native_read_evidence.py`, `scripts/cross_platform_evidence.py`, `tests/test_cross_platform_evidence.py`, `.github/workflows/ci.yml` |
+| E1 | #389: Windows/macOS evidence, unavailable vs pass как typed outcome | ⚠️ | `scripts/native_read_evidence.py`, `scripts/macos_adapter_evidence.py`, `scripts/cross_platform_evidence.py`, `tests/test_cross_platform_evidence.py`, `.github/workflows/ci.yml`, `tests/test_platform_adapter_evidence.py`, `tests/test_macos_adapter_evidence.py` |
 | E2 | #390: CI-гейт на расхождение README / CLI / runtime | ✅ | `scripts/product_status_contract.py`, `scripts/verify_generated_status.py`, `tests/test_readme_status_gate.py`, `.github/workflows/ci.yml` |
 | E3 | #388: единый capability/refusal-контракт GUI/CLI/VFS | ✅ | `mountfile/capabilities.py`, `mountfile/safety.py` |
 
