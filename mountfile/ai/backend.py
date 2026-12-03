@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import ipaddress
 import json
+import os
 import urllib.error
 import urllib.request
 from dataclasses import dataclass
@@ -594,7 +595,34 @@ BACKENDS = {
             api_key=s.get("ai_api_key"),
         ),
     ),
+    "openrouter": (
+        # Kept here as a literal because the OpenRouter module imports this one;
+        # tests/test_ai_openrouter.py asserts the label equals the class label.
+        "OpenRouter (бесплатные модели)",
+        lambda s: _build_openrouter(s),
+    ),
 }
+
+
+def _build_openrouter(settings):
+    """Build the free-only OpenRouter backend (imported lazily, no cycle).
+
+    The key may come from the settings field or from ``OPENROUTER_API_KEY``;
+    the model list is always filtered down to ``:free`` routes.
+    """
+
+    from . import openrouter  # local import: backend <-> openrouter is a cycle
+
+    key = (
+        settings.get("ai_api_key") or os.environ.get(openrouter.API_KEY_ENV, "")
+    ).strip()
+    return openrouter.OpenRouterBackend(
+        api_key=key,
+        models=openrouter.model_chain(settings),
+        base_url=settings.get("ai_base_url_openrouter") or openrouter.BASE_URL,
+        fallback=bool(settings.get("ai_openrouter_fallback", True)),
+        timeout=settings.get("ai_timeout") or DEFAULT_TIMEOUT,
+    )
 
 
 def build_backend(settings):

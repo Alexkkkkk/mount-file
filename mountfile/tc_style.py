@@ -122,6 +122,11 @@ SETTINGS = {
     # Отдельный адрес OpenAI-совместимого бэкенда: локальный адрес Ollama
     # не должен протекать в облачный эндпоинт (пусто = https://api.openai.com).
     "ai_base_url_openai": "",
+    # OpenRouter: только бесплатные модели (:free). Пустой список = встроенная
+    # цепочка; fallback разрешает переход к следующей модели при 429.
+    "ai_base_url_openrouter": "",
+    "ai_openrouter_models": "",
+    "ai_openrouter_fallback": True,
     # Format Advisor: локальные рекомендации только по метаданным. Старые
     # GitHub reporter/consensus settings сохранены для совместимости, но GUI
     # больше их не использует и не отправляет советник в сеть.
@@ -470,6 +475,7 @@ def load_settings():
         "ai_format_autohook",
         "ai_consensus",
         "ai_guard",
+        "ai_openrouter_fallback",
     ):
         if key in data:
             SETTINGS[key] = bool(data[key])
@@ -477,6 +483,8 @@ def load_settings():
         "ai_backend",
         "ai_base_url",
         "ai_base_url_openai",
+        "ai_base_url_openrouter",
+        "ai_openrouter_models",
         "ai_model",
         "ai_api_key",
         "ai_github_repo",
@@ -502,6 +510,9 @@ def load_settings():
     SETTINGS["olma_watch"] = bool(SETTINGS["olma_watch"])
     SETTINGS["ai_format_autohook"] = bool(SETTINGS.get("ai_format_autohook"))
     SETTINGS["ai_consensus"] = bool(SETTINGS.get("ai_consensus"))
+    SETTINGS["ai_openrouter_fallback"] = bool(
+        SETTINGS.get("ai_openrouter_fallback", True)
+    )
     SETTINGS["ai_max_bytes"] = max(4096, min(SETTINGS["ai_max_bytes"], 64 << 20))
     return dict(SETTINGS)
 

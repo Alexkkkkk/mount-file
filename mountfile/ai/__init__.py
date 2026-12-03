@@ -13,6 +13,7 @@ Nothing here imports Qt and nothing talks to the network on import.
 
 from __future__ import annotations
 
+from . import openrouter
 from .agents import (
     Claim,
     ExecutionRecord,
@@ -58,6 +59,7 @@ __all__ = [
     "build_prompt",
     "collect",
     "local_reader",
+    "openrouter",
     "looks_textual",
     "max_bytes",
     "summarize_bytes",
