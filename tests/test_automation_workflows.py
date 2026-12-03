@@ -113,8 +113,14 @@ def test_ci_evidence_passes_only_platform_local_adapter_artifacts():
     evidence = text.split("      - name: Emit cross-platform evidence reports", 1)[1]
     evidence = evidence.split("      - name: Emit Linux NTFS replay evidence", 1)[0]
     assert "set -euo pipefail" in evidence
-    assert "adapter_args+=(--windows-installer-evidence windows-installer-evidence.json)" in evidence
-    assert "adapter_args+=(--macos-adapter-evidence macos-adapter-evidence.json)" in evidence
+    assert (
+        "adapter_args+=(--windows-installer-evidence windows-installer-evidence.json)"
+        in evidence
+    )
+    assert (
+        "adapter_args+=(--macos-adapter-evidence macos-adapter-evidence.json)"
+        in evidence
+    )
     assert '"${adapter_args[@]}"' in evidence
     # A Linux/macOS runner must not receive a Windows-only path by default.
     assert "macOS_ARG" not in evidence
