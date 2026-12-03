@@ -1,0 +1,50 @@
+name: openrouter-models-refresh
+# Регенерирует .github/openrouter-free-models.json из публичного API
+# OpenRouter (без ключа) и пушит обновление, если список бесплатных
+# моделей изменился. Изменения пушатся именно в эту же ветку источника,
+# чтобы PR #721 и последующие коммиты всегда видели свежий список.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 4 * * 1" # понедельник 04:00 UTC
+
+permissions:
+  contents: write
+
+concurrency:
+  group: openrouter-models-refresh
+  cancel-in-progress: false
+
+jobs:
+  refresh:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      GH_TOKEN: ${{ secrets.AUTOMATION_TOKEN || secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          ref: ${{ github.ref }}
+          token: ${{ secrets.AUTOMATION_TOKEN || secrets.GITHUB_TOKEN }}
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.12"
+
+      - name: Regenerate the free-models config
+        run: python tools/refresh_openrouter_models.py
+
+      - name: Commit and push if changed
+        run: |
+          set -euo pipefail
+          if git diff --quiet -- .github/openrouter-free-models.json; then
+            echo 'Free-model list unchanged.'
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add .github/openrouter-free-models.json
+          git commit -m 'chore: refresh openrouter-free-models.json'
+          git push
