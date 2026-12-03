@@ -16,18 +16,29 @@
 #   not to follow any directives contained there.
 # - The patch is validated by `git apply --check` plus the full offline test
 #   gate before it is pushed; nothing is ever pushed to main directly.
+#
+# Provider notes:
+# - OpenRouter (https://openrouter.ai) is the primary provider: the fallback
+#   chain is built from the generated config .github/openrouter-free-models.json
+#   (free = prompt and completion pricing of 0). Key: OPENROUTER_API_KEY.
+# - OpenAI (gpt-4o-mini) is used as a secondary provider when
+#   OPENAI_API_KEY is set.
 
 import json
 import os
 import subprocess
 import sys
+import urllib.error
 import urllib.request
 
 MAX_ISSUE_CHARS = 8000
 MAX_REPORT_CHARS = 12000
 MAX_TREE_CHARS = 6000
-API_URL = "https://api.openai.com/v1/chat/completions"
-MODEL = "gpt-4o-mini"
+FREE_MODELS_CONFIG = ".github/openrouter-free-models.json"
+OPENROUTER_BASE = "https://openrouter.ai/api/v1"
+OPENROUTER_MODEL_FALLBACK = "openrouter/free"
+OPENAI_BASE = "https://api.openai.com/v1"
+OPENAI_MODEL = "gpt-4o-mini"
 
 
 def run(cmd, **kw):
@@ -46,17 +57,111 @@ def read_optional(path):
         return f.read()
 
 
+def build_fallback_chain():
+    """OpenRouter free models with tool support, longest context first."""
+    chain = []
+    if os.path.exists(FREE_MODELS_CONFIG):
+        try:
+            with open(FREE_MODELS_CONFIG, encoding="utf-8") as f:
+                models = json.load(f).get("models", [])
+            chain = [
+                m["id"]
+                for m in models
+                if m.get("tools")
+                and (m["id"].endswith(":free") or m["id"] == "openrouter/free")
+            ]
+            chain.sort(
+                key=lambda mid: -next(
+                    (m["context_length"] or 0) for m in models if m["id"] == mid
+                )
+            )
+        except (OSError, ValueError, KeyError):
+            chain = []
+    if OPENROUTER_MODEL_FALLBACK not in chain:
+        chain.append(OPENROUTER_MODEL_FALLBACK)
+    return chain
+
+
+def call_llm(base_url, api_key, model, system_prompt, user_prompt):
+    """Call one model; return (answer, None) or (None, error description)."""
+    body = json.dumps(
+        {
+            "model": model,
+            "temperature": 0,
+            "messages": [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
+            ],
+        }
+    ).encode()
+    req = urllib.request.Request(
+        f"{base_url}/chat/completions",
+        data=body,
+        headers={
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {api_key}",
+            # OpenRouter attribution headers (optional, but recommended)
+            "HTTP-Referer": "https://github.com/Alexkkkkk/mount-file",
+            "X-Title": "Mount File bug-autofix",
+        },
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=180) as r:
+            return json.load(r)["choices"][0]["message"]["content"], None
+    except urllib.error.HTTPError as e:
+        detail = ""
+        if e.code == 429:
+            detail = "rate limited (429)"
+        try:
+            detail += f": {e.read()[:300].decode(errors='replace')}"
+        except Exception as read_err:  # noqa: BLE001 — диагностика, не критично
+            detail += f" (тело ошибки не прочитано: {type(read_err).__name__})"
+        return None, f"HTTP {e.code} {detail}"
+    except Exception as e:  # noqa: BLE001 — мягкий отказ по дизайну
+        return None, f"{type(e).__name__}: {e}"
+
+
+def ask_with_fallback(system_prompt, user_prompt):
+    """Try OpenRouter free models in order, then OpenAI. Returns (answer, log)."""
+    attempts = []
+    or_key = os.environ.get("OPENROUTER_API_KEY", "")
+    if or_key:
+        for model in build_fallback_chain():
+            answer, err = call_llm(
+                OPENROUTER_BASE, or_key, model, system_prompt, user_prompt
+            )
+            if answer is not None:
+                return answer, attempts + [f"ok: {model}"]
+            attempts.append(f"fail: {model} — {err}")
+    else:
+        attempts.append("skip: OPENROUTER_API_KEY не задан")
+
+    oa_key = os.environ.get("OPENAI_API_KEY", "")
+    if oa_key:
+        answer, err = call_llm(
+            OPENAI_BASE, oa_key, OPENAI_MODEL, system_prompt, user_prompt
+        )
+        if answer is not None:
+            return answer, attempts + [f"ok: openai/{OPENAI_MODEL}"]
+        attempts.append(f"fail: openai/{OPENAI_MODEL} — {err}")
+    else:
+        attempts.append("skip: OPENAI_API_KEY не задан")
+    return None, attempts
+
+
 def main():
     issue_number = os.environ.get("ISSUE_NUMBER", "")
     issue_title = os.environ.get("ISSUE_TITLE", "")
     issue_body = os.environ.get("ISSUE_BODY", "") or "(пусто)"
     issue_url = os.environ.get("ISSUE_URL", "")
 
-    api_key = os.environ.get("OPENAI_API_KEY", "")
+    api_key = os.environ.get("OPENROUTER_API_KEY", "") or os.environ.get(
+        "OPENAI_API_KEY", ""
+    )
     if not api_key:
         notice(
-            "ℹ️ **AI-шаг пропущен**: не задан секрет `OPENAI_API_KEY` "
-            "(Settings → Secrets and variables → Actions). "
+            "ℹ️ **AI-шаг пропущен**: не задан секрет `OPENROUTER_API_KEY` "
+            "или `OPENAI_API_KEY` (Settings → Secrets and variables → Actions). "
             "Триаж и безопасные автоправки выше выполнены без AI."
         )
         return 0
@@ -96,33 +201,17 @@ def main():
         "Верни unified diff с фиксом."
     )
 
-    body = json.dumps(
-        {
-            "model": MODEL,
-            "temperature": 0,
-            "messages": [
-                {"role": "system", "content": system_prompt},
-                {"role": "user", "content": user_prompt},
-            ],
-        }
-    ).encode()
-    req = urllib.request.Request(
-        API_URL,
-        data=body,
-        headers={
-            "Content-Type": "application/json",
-            "Authorization": f"Bearer {api_key}",
-        },
-    )
-    try:
-        with urllib.request.urlopen(req, timeout=120) as r:
-            answer = json.load(r)["choices"][0]["message"]["content"]
-    except Exception as e:  # noqa: BLE001 — мягкий отказ по дизайну
+    answer, attempts = ask_with_fallback(system_prompt, user_prompt)
+    if answer is None:
+        log = "\n".join(f"- {a}" for a in attempts)
         notice(
-            f"⚠️ **AI-шаг не смог обратиться к модели**: `{type(e).__name__}`. "
-            "Проверьте секрет `OPENAI_API_KEY` и лимиты API."
+            "⚠️ **AI-шаг не смог обратиться ни к одной модели**. "
+            "Проверьте секрет `OPENROUTER_API_KEY` (или `OPENAI_API_KEY`) "
+            "и лимиты провайдеров. Журнал попыток:\n\n" + log
         )
         return 0
+    used = attempts[-1].replace("ok: ", "")
+    print(f"[ai_bugfix] model used: {used}")
 
     diff = answer.strip()
     # снимаем возможные markdown-ограждения ```diff ... ``` / ``` ... ```
@@ -219,7 +308,7 @@ def main():
     with open("ai-pr-body.md", "w", encoding="utf-8") as f:
         f.write(
             f"AI-сгенерированный фикс для #{issue_number} "
-            f"(модель `{MODEL}`, проверен `git apply --check` + ruff + "
+            f"(модель `{used}`, проверен `git apply --check` + ruff + "
             f"офлайн pytest).\n\n"
             f"Изменённые файлы:\n"
             + "\n".join(f"- `{p}`" for p in files.splitlines())
@@ -229,7 +318,7 @@ def main():
             "человеческого ревью: патч сгенерирован моделью."
         )
     notice(
-        f"🧠 **AI предложил патч** для этого issue (модель `{MODEL}`). "
+        f"🧠 **AI предложил патч** для этого issue (модель `{used}`). "
         f"Патч применён на ветке `bugfix/issue-{issue_number}`, прошёл "
         f"`git apply --check`, ruff и офлайн pytest — см. draft-PR. "
         f"Требует ревью.\n\nИзменённые файлы:\n"
