@@ -1,0 +1,141 @@
+name: bug-autofix
+# Автоматизация по исправлению багов: при постановке метки `bug` на issue
+# воркфлоу воспроизводит баг офлайн-гейтами (ruff + быстрый pytest),
+# публикует отчёт-триаж в issue, применяет безопасные автоправки
+# (ruff --fix по correctness-правилам) и открывает draft-PR с ветки
+# bugfix/issue-N. Без секретов работает «репродукция + безопасные правки»;
+# при наличии секрета OPENAI_API_KEY отчет дополняется AI-анализом
+# (шаг ниже документирован и опционален).
+on:
+  issues:
+    types: [labeled]
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+
+concurrency:
+  group: bug-autofix-${{ github.event.issue.number }}
+  cancel-in-progress: true
+
+jobs:
+  triage-and-fix:
+    if: github.event.label.name == 'bug'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ secrets.AUTOMATION_TOKEN || secrets.GITHUB_TOKEN }}
+      QT_QPA_PLATFORM: offscreen
+      ISSUE_NUMBER: ${{ github.event.issue.number }}
+      ISSUE_TITLE: ${{ github.event.issue.title }}
+      ISSUE_URL: ${{ github.event.issue.html_url }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+
+      # Qt runtime libs (libEGL/libGL/libxcb-*) нужны офлайн GUI-тестам,
+      # как и в autofix.yml (см. issue #595).
+      - name: Install system tools (Linux)
+        uses: ./.github/actions/setup-system-deps
+
+      - name: Install Python test environment
+        uses: ./.github/actions/setup-python-env
+        with:
+          extra-pip: 'pytest-xdist pytest-timeout ruff==0.17.6'
+
+      - name: Reproduce the bug with offline gates
+        id: repro
+        run: |
+          set +e
+          {
+            echo '## 🤖 Автоматический триаж (bug-autofix)'
+            echo
+            echo "Issue: [#${ISSUE_NUMBER} ${ISSUE_TITLE}](${ISSUE_URL})"
+            echo
+            echo '### ruff (correctness: E9,F63,F7,F82,B006,E722,S110,S112,F841)'
+            echo '```text'
+            ruff check mountfile tests main.py \
+              --select E9,F63,F7,F82,B006,E722,S110,S112,F841 2>&1
+            echo "ruff exit: $?"
+            echo '```'
+            echo
+            echo '### pytest (быстрый офлайн-гейт, без gui/e2e)'
+            echo '```text'
+            python -m pytest tests/ -q -n auto -m "not gui and not e2e" \
+              --timeout=300 -x --durations=10 -p no:randomly 2>&1 | tail -60
+            echo "pytest exit: ${PIPESTATUS[0]}"
+            echo '```'
+          } > bug-triage-report.md
+          cat bug-triage-report.md
+
+      - name: Comment the triage report on the issue
+        run: |
+          gh issue comment "$ISSUE_NUMBER" --body-file bug-triage-report.md
+
+      - name: Apply safe automated fixes on a fix branch
+        id: fix
+        run: |
+          set -euo pipefail
+          BRANCH="bugfix/issue-${ISSUE_NUMBER}"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git switch -c "$BRANCH"
+          # Только безопасные correctness-правки; форматирование — зона autofix.yml.
+          ruff check mountfile tests main.py \
+            --select B006,E722,S110,S112,F841 --fix || true
+          if git diff --quiet; then
+            echo 'No safe automated fixes available.'
+            echo "pushed=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          git add -A
+          git commit -m "fix: automated correctness fixes for #${ISSUE_NUMBER}"
+          git push -u origin "$BRANCH"
+          echo "pushed=true" >> "$GITHUB_OUTPUT"
+          echo "branch=${BRANCH}" >> "$GITHUB_OUTPUT"
+
+      - name: Open a draft fix PR
+        if: steps.fix.outputs.pushed == 'true'
+        run: |
+          gh pr create --draft \
+            --base main \
+            --head "bugfix/issue-${ISSUE_NUMBER}" \
+            --title "fix: automated fixes for #${ISSUE_NUMBER}" \
+            --label "automation" \
+            --body "Automated fixes prepared by bug-autofix for #${ISSUE_NUMBER}. Closes #${ISSUE_NUMBER} after review and green gates."
+
+      # Опциональный AI-шаг: включается секретом OPENAI_API_KEY
+      # (Settings → Secrets and variables → Actions → New repository secret).
+      # Без секрета шаг молча пропускается — триаж выше остаётся полностью
+      # детерминированным.
+      - name: AI analysis (optional, requires OPENAI_API_KEY secret)
+        if: env.OPENAI_API_KEY != ''
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+        run: |
+          python - <<'PY'
+          import os, json, urllib.request
+          key = os.environ["OPENAI_API_KEY"]
+          report = open("bug-triage-report.md", encoding="utf-8").read()
+          body = json.dumps({
+              "model": "gpt-4o-mini",
+              "messages": [
+                  {"role": "system", "content":
+                   "Ты помогаешь чинить баги в Python-репозитории Mount File. "
+                   "По отчёту триажа предложи гипотезу причины и файлы для правки. Кратко."},
+                  {"role": "user", "content": report[:12000]},
+              ],
+          }).encode()
+          req = urllib.request.Request(
+              "https://api.openai.com/v1/chat/completions", data=body,
+              headers={"Content-Type": "application/json",
+                       "Authorization": f"Bearer {key}"})
+          with urllib.request.urlopen(req, timeout=60) as r:
+              answer = json.load(r)["choices"][0]["message"]["content"]
+          open("ai-analysis.md", "w", encoding="utf-8").write(
+              "## 🧠 AI-анализ (предварительная гипотеза)\n\n" + answer)
+          PY
+          gh issue comment "$ISSUE_NUMBER" --body-file ai-analysis.md
