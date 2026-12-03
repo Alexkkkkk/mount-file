@@ -39,6 +39,13 @@ def notice(text):
         f.write(text)
 
 
+def read_optional(path):
+    if not os.path.exists(path):
+        return ""
+    with open(path, encoding="utf-8") as f:
+        return f.read()
+
+
 def main():
     issue_number = os.environ.get("ISSUE_NUMBER", "")
     issue_title = os.environ.get("ISSUE_TITLE", "")
@@ -56,7 +63,8 @@ def main():
 
     report = ""
     if os.path.exists("bug-triage-report.md"):
-        report = open("bug-triage-report.md", encoding="utf-8").read()[:MAX_REPORT_CHARS]
+        with open("bug-triage-report.md", encoding="utf-8") as f:
+            report = f.read()[:MAX_REPORT_CHARS]
 
     tree = run(["git", "ls-files"]).stdout
     if len(tree) > MAX_TREE_CHARS:
@@ -88,34 +96,46 @@ def main():
         "Верни unified diff с фиксом."
     )
 
-    body = json.dumps({
-        "model": MODEL,
-        "temperature": 0,
-        "messages": [
-            {"role": "system", "content": system_prompt},
-            {"role": "user", "content": user_prompt},
-        ],
-    }).encode()
+    body = json.dumps(
+        {
+            "model": MODEL,
+            "temperature": 0,
+            "messages": [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
+            ],
+        }
+    ).encode()
     req = urllib.request.Request(
-        API_URL, data=body,
-        headers={"Content-Type": "application/json",
-                 "Authorization": f"Bearer {api_key}"})
+        API_URL,
+        data=body,
+        headers={
+            "Content-Type": "application/json",
+            "Authorization": f"Bearer {api_key}",
+        },
+    )
     try:
         with urllib.request.urlopen(req, timeout=120) as r:
             answer = json.load(r)["choices"][0]["message"]["content"]
     except Exception as e:  # noqa: BLE001 — мягкий отказ по дизайну
-        notice(f"⚠️ **AI-шаг не смог обратиться к модели**: `{type(e).__name__}`. "
-               "Проверьте секрет `OPENAI_API_KEY` и лимиты API.")
+        notice(
+            f"⚠️ **AI-шаг не смог обратиться к модели**: `{type(e).__name__}`. "
+            "Проверьте секрет `OPENAI_API_KEY` и лимиты API."
+        )
         return 0
 
     diff = answer.strip()
     # снимаем возможные markdown-ограждения ```diff ... ``` / ``` ... ```
     if diff.startswith("```"):
         first_line_end = diff.find("\n")
-        diff = diff[first_line_end + 1:]
+        diff = diff[first_line_end + 1 :]
         if diff.endswith("```"):
             diff = diff[:-3].rstrip("\n")
-    if not diff or diff.strip() == "NO_PATCH" or not diff.startswith(("diff --git", "--- ")):
+    if (
+        not diff
+        or diff.strip() == "NO_PATCH"
+        or not diff.startswith(("diff --git", "--- "))
+    ):
         notice(
             "ℹ️ **AI-шаг не предложил патч**: модель сочла данных недостаточно "
             "для безопасного автофикса. Требуется ручное ревью — см. отчёт триажа выше."
@@ -140,17 +160,34 @@ def main():
         return 0
 
     # Валидация: синтаксис + быстрый офлайн-гейт
-    lint = run(["ruff", "check", "mountfile", "tests", "main.py",
-                "--select", "E9,F63,F7,F82"])
+    lint = run(
+        ["ruff", "check", "mountfile", "tests", "main.py", "--select", "E9,F63,F7,F82"]
+    )
     if lint.returncode != 0:
         run(["git", "checkout", "--", "."])
-        notice("⚠️ **AI-патч отклонён**: не прошёл ruff (E9,F63,F7,F82). "
-               "Изменения откачены.")
+        notice(
+            "⚠️ **AI-патч отклонён**: не прошёл ruff (E9,F63,F7,F82). "
+            "Изменения откачены."
+        )
         return 0
 
-    tests = run([sys.executable, "-m", "pytest", "tests/", "-q", "-n", "auto",
-                 "-m", "not gui and not e2e", "--timeout=300", "-x",
-                 "-p", "no:randomly"])
+    tests = run(
+        [
+            sys.executable,
+            "-m",
+            "pytest",
+            "tests/",
+            "-q",
+            "-n",
+            "auto",
+            "-m",
+            "not gui and not e2e",
+            "--timeout=300",
+            "-x",
+            "-p",
+            "no:randomly",
+        ]
+    )
     if tests.returncode != 0:
         run(["git", "checkout", "--", "."])
         run(["git", "clean", "-fd"])
@@ -170,15 +207,13 @@ def main():
     if commit.returncode != 0:
         notice("⚠️ **AI-патч не закоммичен** (git add).")
         return 0
-    cm = run(["git", "commit", "-m",
-              f"fix: AI-generated patch for #{issue_number}"])
+    cm = run(["git", "commit", "-m", f"fix: AI-generated patch for #{issue_number}"])
     if cm.returncode != 0:
         notice("⚠️ **AI-патч не закоммичен** (git commit).")
         return 0
     push = run(["git", "push", "origin", "HEAD"])
     if push.returncode != 0:
-        notice("⚠️ **AI-патч не запушен**: "
-               + (push.stderr or push.stdout)[:800])
+        notice("⚠️ **AI-патч не запушен**: " + (push.stderr or push.stdout)[:800])
         return 0
 
     with open("ai-pr-body.md", "w", encoding="utf-8") as f:
@@ -191,7 +226,7 @@ def main():
             + "\n\nCloses #"
             + issue_number
             + " после ревью и зелёных гейтов. ⚠️ Требует обязательного "
-              "человеческого ревью: патч сгенерирован моделью."
+            "человеческого ревью: патч сгенерирован моделью."
         )
     notice(
         f"🧠 **AI предложил патч** для этого issue (модель `{MODEL}`). "
@@ -207,6 +242,8 @@ if __name__ == "__main__":
     try:
         sys.exit(main())
     except Exception as e:  # noqa: BLE001 — никогда не красим прогон из-за AI
-        notice(f"⚠️ **AI-шаг упал с ошибкой** `{type(e).__name__}` — пропуск. "
-               "Триаж выше валиден.")
+        notice(
+            f"⚠️ **AI-шаг упал с ошибкой** `{type(e).__name__}` — пропуск. "
+            "Триаж выше валиден."
+        )
         sys.exit(0)
