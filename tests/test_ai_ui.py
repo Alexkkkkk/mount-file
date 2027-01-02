@@ -28,6 +28,7 @@ pytest.importorskip(
 
 from mountfile import ai  # noqa: E402
 from mountfile import ai_format_advisor  # noqa: E402
+from mountfile import tc_style  # noqa: E402
 from mountfile import tc_window  # noqa: E402
 from mountfile.ai import AiResult  # noqa: E402
 from mountfile.qt_compat import QApplication, QMenu, QToolBar  # noqa: E402
@@ -209,7 +210,12 @@ def test_dialog_prefills_from_active_panel(app):
     dlg.deleteLater()
 
 
-def test_dialog_reports_unconfigured_backend_without_raising(app):
+def test_dialog_reports_unconfigured_backend_without_raising(app, monkeypatch):
+    # The runner may have a real OpenRouter secret for other jobs. Keep this
+    # GUI unit test deterministic and guarantee it never sends file data out.
+    monkeypatch.setattr(ai.openrouter, "env_api_key", lambda: "")
+    monkeypatch.setitem(tc_style.SETTINGS, "ai_api_key", "")
+    monkeypatch.setitem(tc_style.SETTINGS, "ai_backend", "none")
     panel = FakePanel(entry={"name": "blob.bin", "is_dir": False, "size": 1024})
     logged = []
     dlg = AiDialog(None, panel, log=logged.append)

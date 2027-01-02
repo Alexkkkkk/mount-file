@@ -176,7 +176,7 @@ OpenAI-совместимый эндпоинт `https://openrouter.ai/api/v1` и
 
 Ключ берётся из переменной `OPENROUTER_API_KEY` или из поля «ключ API» в
 настройках (`ai_api_key`); в журнал, отчёт и репозиторий он не попадает.
-Шаблон переменных — [`.env.example`](../.env.example).
+Шаблон переменных — [`.env.example`](https://github.com/Alexkkkkk/mount-file/blob/main/.env.example).
 
 ```bash
 export OPENROUTER_API_KEY=sk-or-...          # https://openrouter.ai/keys

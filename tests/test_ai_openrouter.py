@@ -100,7 +100,10 @@ def test_load_cached_ignores_missing_and_malformed_files(tmp_path, monkeypatch):
     assert openrouter.load_cached() == []
 
 
-def test_analyze_without_key_reports_the_key_not_a_network_error():
+def test_analyze_without_key_reports_the_key_not_a_network_error(monkeypatch):
+    # CI may expose OPENROUTER_API_KEY for integration jobs. This unit test
+    # specifically verifies the unconfigured path and must never make a call.
+    monkeypatch.setattr(openrouter, "env_api_key", lambda: "")
     result = openrouter.OpenRouterBackend(api_key="").analyze("x.bin", b"data")
     assert result.ok is False
     assert "OPENROUTER_API_KEY" in result.error
