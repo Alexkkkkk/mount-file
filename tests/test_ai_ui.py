@@ -28,6 +28,7 @@ pytest.importorskip(
 
 from mountfile import ai  # noqa: E402
 from mountfile import ai_format_advisor  # noqa: E402
+from mountfile import tc_style  # noqa: E402
 from mountfile import tc_window  # noqa: E402
 from mountfile.ai import AiResult  # noqa: E402
 from mountfile.qt_compat import QApplication, QMenu, QToolBar  # noqa: E402
