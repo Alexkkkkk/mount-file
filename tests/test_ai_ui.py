@@ -215,6 +215,7 @@ def test_dialog_reports_unconfigured_backend_without_raising(app, monkeypatch):
     # GUI unit test deterministic and guarantee it never sends file data out.
     monkeypatch.setattr(ai.openrouter, "env_api_key", lambda: "")
     monkeypatch.setitem(tc_style.SETTINGS, "ai_api_key", "")
+    monkeypatch.setitem(tc_style.SETTINGS, "ai_backend", "none")
     panel = FakePanel(entry={"name": "blob.bin", "is_dir": False, "size": 1024})
     logged = []
     dlg = AiDialog(None, panel, log=logged.append)
