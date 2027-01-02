@@ -210,7 +210,11 @@ def test_dialog_prefills_from_active_panel(app):
     dlg.deleteLater()
 
 
-def test_dialog_reports_unconfigured_backend_without_raising(app):
+def test_dialog_reports_unconfigured_backend_without_raising(app, monkeypatch):
+    # The runner may have a real OpenRouter secret for other jobs. Keep this
+    # GUI unit test deterministic and guarantee it never sends file data out.
+    monkeypatch.setattr(ai.openrouter, "env_api_key", lambda: "")
+    monkeypatch.setitem(tc_style.SETTINGS, "ai_api_key", "")
     panel = FakePanel(entry={"name": "blob.bin", "is_dir": False, "size": 1024})
     logged = []
     dlg = AiDialog(None, panel, log=logged.append)
